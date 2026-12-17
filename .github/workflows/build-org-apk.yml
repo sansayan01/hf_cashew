@@ -48,11 +48,14 @@ jobs:
             ${{ runner.os }}-gradle-
 
       - name: Decode release keystore
-        if: ${{ secrets.KEYSTORE_BASE64 != '' }}
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEY_PROPERTIES: ${{ secrets.KEY_PROPERTIES }}
         run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "No release keystore secret configured - build will use debug fallback signing"
+            exit 0
+          fi
           echo "$KEYSTORE_BASE64" | base64 -d > budget/android/app/hf-release.keystore
           printf '%s\n' "$KEY_PROPERTIES" > budget/android/key.properties
 
