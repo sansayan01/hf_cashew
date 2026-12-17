@@ -32,7 +32,7 @@ dependencies:
   fl_chart: ^0.68.0
   # database dependencies
   drift: ^2.14.0
-  sqlite3_flutter_libs: ^0.5.0
+  sqlite3_flutter_libs: 0.5.24
   path_provider: ^2.1.3
   path: ^1.9.0
   math_expressions: ^2.5.0
@@ -85,7 +85,7 @@ dependencies:
   flutter_lazy_indexed_stack: ^0.0.6 
   app_settings: ^5.1.1
   provider: ^6.1.2
-  in_app_review: ^2.0.9 
+  in_app_review: 2.0.9 
   flutter_timezone: ^1.0.8
   device_preview: ^1.1.0 
   scrollable_positioned_list: ^0.3.8
@@ -121,6 +121,11 @@ flutter_icons:
     image_path: "assets/icon/icon-web.png"
     background_color: "#ffffff"
     theme_color: "#5f85c2"
+
+dependency_overrides:
+  # Transitive via flutter_local_notifications. 2.0.26+ sets
+  # compileSdk 35, whose android.jar AGP 7.3.1's aapt2 cannot load.
+  flutter_plugin_android_lifecycle: 2.0.17
 
 dev_dependencies:
   drift_dev: ^2.14.0
