@@ -45,6 +45,22 @@ subprojects {
     project.evaluationDependsOn(':app')
 }
 
+// Some plugins hardcode an old compileSdkVersion (e.g. 30), which
+// fails resource linking against newer AndroidX resources that
+// reference API-31+ attributes (android:attr/lStar). Raise any
+// lower compileSdkVersion to 34; leave higher ones untouched.
+subprojects {
+    afterEvaluate { project ->
+        if (project.plugins.hasPlugin("com.android.application") || project.plugins.hasPlugin("com.android.library")) {
+            project.android {
+                if (compileSdkVersion < 34) {
+                    compileSdkVersion 34
+                }
+            }
+        }
+    }
+}
+
 tasks.register("clean", Delete) {
     delete rootProject.buildDir
 }
