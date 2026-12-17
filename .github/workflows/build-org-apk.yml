@@ -47,6 +47,15 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-
 
+      - name: Decode release keystore
+        if: ${{ secrets.KEYSTORE_BASE64 != '' }}
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEY_PROPERTIES: ${{ secrets.KEY_PROPERTIES }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > budget/android/app/hf-release.keystore
+          printf '%s\n' "$KEY_PROPERTIES" > budget/android/key.properties
+
       - name: Build release APK
         working-directory: budget
         run: flutter build apk --release

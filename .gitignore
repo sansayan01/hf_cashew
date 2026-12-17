@@ -1,2 +1,8 @@
 # Miscellaneous
 /.vscode/
+
+# Release signing secrets - never commit (stored in GitHub Actions secrets)
+budget/android/key.properties
+budget/android/app/hf-release.keystore
+*.keystore
+*.jks
