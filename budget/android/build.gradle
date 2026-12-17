@@ -50,10 +50,14 @@ allprojects {
 subprojects {
     afterEvaluate { project ->
         if (project.plugins.hasPlugin("com.android.application") || project.plugins.hasPlugin("com.android.library")) {
-            project.android {
-                if (compileSdkVersion < 34) {
-                    compileSdkVersion 34
-                }
+            def androidExt = project.android
+            def current = androidExt.compileSdkVersion
+            int currentVersion = 0
+            if (current != null) {
+                currentVersion = current instanceof Number ? ((Number) current).intValue() : Integer.parseInt(current.toString().replaceAll("[^0-9]", "") ?: "0")
+            }
+            if (currentVersion < 34) {
+                androidExt.compileSdkVersion 34
             }
         }
     }
