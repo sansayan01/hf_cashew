@@ -39,16 +39,14 @@ allprojects {
     }
 }
 
-rootProject.buildDir = '../build'
-subprojects {
-    project.buildDir = "${rootProject.buildDir}/${project.name}"
-    project.evaluationDependsOn(':app')
-}
-
 // Some plugins hardcode an old compileSdkVersion (e.g. 30), which
 // fails resource linking against newer AndroidX resources that
 // reference API-31+ attributes (android:attr/lStar). Raise any
 // lower compileSdkVersion to 34; leave higher ones untouched.
+// NOTE: this must be registered BEFORE the subprojects block below
+// that calls evaluationDependsOn(':app'), otherwise Gradle throws
+// "Cannot run Project.afterEvaluate when the project is already
+// evaluated" for :app.
 subprojects {
     afterEvaluate { project ->
         if (project.plugins.hasPlugin("com.android.application") || project.plugins.hasPlugin("com.android.library")) {
@@ -59,6 +57,12 @@ subprojects {
             }
         }
     }
+}
+
+rootProject.buildDir = '../build'
+subprojects {
+    project.buildDir = "${rootProject.buildDir}/${project.name}"
+    project.evaluationDependsOn(':app')
 }
 
 tasks.register("clean", Delete) {
