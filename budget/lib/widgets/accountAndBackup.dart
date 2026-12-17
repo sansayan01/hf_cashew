@@ -38,6 +38,7 @@ import 'package:path/path.dart' as p;
 import 'package:googleapis/drive/v3.dart' as drive;
 import 'package:googleapis/gmail/v1.dart' as gMail;
 import 'package:google_sign_in/google_sign_in.dart' as signIn;
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
 import 'package:shimmer/shimmer.dart';
 import 'package:universal_html/html.dart' as html;
@@ -95,6 +96,47 @@ Future<bool> signInGoogle(
     } else if (googleUser == null) {
       googleSignIn = null;
       settingsPageStateKey.currentState?.refreshState();
+    }
+    // Web + organization mode: use Firebase popup sign-in instead of
+    // google_sign_in (GIS). GIS requires the app origin to be registered
+    // on the OAuth web client_id in web/index.html, which fails on
+    // unregistered origins (e.g. localhost:7357) with origin_mismatch.
+    // Firebase popup goes through the project's auth domain handler,
+    // so any localhost port works. Drive/Gmail scopes from
+    // google_sign_in are not needed in org mode (Drive sync is
+    // bypassed, see syncClient.dart).
+    // Silent web org sign-in must never fall through to google_sign_in:
+    // on web it opens an interactive GIS popup (origin_mismatch on
+    // unregistered origins) during background sync on app load.
+    // If Firebase already has a session, reuse it; otherwise quietly
+    // report "not signed in" and let the user tap Login manually.
+    if (kIsWeb && orgModeEnabled() && silentSignIn == true) {
+      final User? currentUser = FirebaseAuth.instance.currentUser;
+      if (currentUser == null) return false;
+      googleUser = null;
+      await updateSettings("currentUserEmail", currentUser.email ?? "",
+          updateGlobalState: false);
+      if (appStateSettings["hasSignedIn"] == false) {
+        await updateSettings("hasSignedIn", true, updateGlobalState: false);
+      }
+      refreshUIAfterLoginChange();
+      return true;
+    }
+    if (kIsWeb && orgModeEnabled() && silentSignIn != true) {
+      if (FirebaseAuth.instance.currentUser == null) {
+        await FirebaseAuth.instance.signInWithPopup(GoogleAuthProvider());
+      }
+      final User? signedInUser = FirebaseAuth.instance.currentUser;
+      if (signedInUser == null) throw ("Login failed");
+      googleUser = null;
+      await updateSettings("currentUserEmail", signedInUser.email ?? "",
+          updateGlobalState: false);
+      if (appStateSettings["hasSignedIn"] == false) {
+        await updateSettings("hasSignedIn", true, updateGlobalState: false);
+      }
+      refreshUIAfterLoginChange();
+      if (next != null) next();
+      return true;
     }
     //Check connection
     // isConnected = await checkConnection().timeout(Duration(milliseconds: 2500),
@@ -230,6 +272,7 @@ Future<bool> testIfHasGmailAccess() async {
 Future<bool> signOutGoogle() async {
   await stopOrgLiveSync();
   await googleSignIn?.signOut();
+  await FirebaseAuth.instance.signOut();
   googleUser = null;
   await updateSettings("currentUserEmail", "", updateGlobalState: false);
   await updateSettings("hasSignedIn", false, updateGlobalState: false);

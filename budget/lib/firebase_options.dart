@@ -47,20 +47,20 @@ class DefaultFirebaseOptions {
   }
 
   static const FirebaseOptions web = FirebaseOptions(
-    apiKey: 'AIzaSyBGiaRl72d4k3Ki0dh8ra-gU4v2z04CgIw',
-    appId: '1:267621253497:web:12558fe9abebf7fa842fa8',
-    messagingSenderId: '267621253497',
-    projectId: 'budget-app-flutter',
-    authDomain: 'budget-app-flutter.firebaseapp.com',
-    storageBucket: 'budget-app-flutter.appspot.com',
+    apiKey: 'AIzaSyB_PSsYZJjTXSDhygPtuUwcTEcoXIAcScg',
+    appId: '1:68301972147:web:d5773434089c06277386c6',
+    messagingSenderId: '68301972147',
+    projectId: 'hf-ngo-cashew-6dce2',
+    authDomain: 'hf-ngo-cashew-6dce2.firebaseapp.com',
+    storageBucket: 'hf-ngo-cashew-6dce2.firebasestorage.app',
   );
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyDNVDtwGJUHBZohwB2RDeUco-5hAGfx2bA',
-    appId: '1:267621253497:android:e7a2967eaf8dd072842fa8',
-    messagingSenderId: '267621253497',
-    projectId: 'budget-app-flutter',
-    storageBucket: 'budget-app-flutter.appspot.com',
+    apiKey: 'AIzaSyCZDbXxeT02gsSH3KMkLICbs038jIxWvYg',
+    appId: '1:68301972147:android:23f38c8eade6a2107386c6',
+    messagingSenderId: '68301972147',
+    projectId: 'hf-ngo-cashew-6dce2',
+    storageBucket: 'hf-ngo-cashew-6dce2.firebasestorage.app',
   );
 
   static const FirebaseOptions ios = FirebaseOptions(

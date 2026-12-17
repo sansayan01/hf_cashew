@@ -19,6 +19,11 @@ Future<FirebaseFirestore?> firebaseGetDBInstanceAnonymous() async {
 
 // returns null if authentication unsuccessful
 Future<FirebaseFirestore?> firebaseGetDBInstance() async {
+  // Already signed in via Firebase (e.g. web popup sign-in in org mode):
+  // no credential exchange needed.
+  if (FirebaseAuth.instance.currentUser != null) {
+    return FirebaseFirestore.instance;
+  }
   if (_credential != null) {
     try {
       await FirebaseAuth.instance.signInWithCredential(_credential!);

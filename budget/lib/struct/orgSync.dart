@@ -105,7 +105,13 @@ bool _orgEligible(DateTime? modified, DateTime? created) {
   if (_orgSeedAll()) return true;
   DateTime? joined = _orgJoinedAt();
   if (joined == null) return true;
-  DateTime ref = modified ?? created ?? DateTime.fromMillisecondsSinceEpoch(0);
+  // DateTime(0) is Cashew's "never modified" sentinel for seeded rows;
+  // ignore it and fall back to the creation date.
+  DateTime ref = (modified != null && modified.year >= 2000
+          ? modified
+          : null) ??
+      created ??
+      DateTime.fromMillisecondsSinceEpoch(0);
   return ref.isAfter(joined);
 }
 
@@ -342,7 +348,7 @@ Future<String> ensureOrgMembership(FirebaseFirestore db) async {
   ).where("email", isEqualTo: email).limit(1).get();
   if (invites.docs.isNotEmpty) {
     DocumentSnapshot<Map<String, dynamic>> invite = invites.docs.first;
-    Map<String, dynamic> inviteData = invite.data();
+    Map<String, dynamic> inviteData = invite.data() ?? {};
     String role = (inviteData["role"] ?? "viewer").toString();
     await memberRef.set({
       "email": email,
@@ -355,7 +361,7 @@ Future<String> ensureOrgMembership(FirebaseFirestore db) async {
     await invite.reference.delete();
     await _setSetting("orgRole", role);
     await _setSetting("orgStatus", "active");
-    await _setSetting("orgJoinedAt", DateTime.now().toIsoString());
+    await _setSetting("orgJoinedAt", DateTime.now().toIso8601String());
     await _setSetting("orgSeedAll", false);
     await _writeActivity(
       db,
@@ -441,7 +447,7 @@ Future<bool> orgInviteMember(
     entityType: "Member",
     entityId: email,
     entityName: email,
-    summary: "$_currentEmail invited $email as $role",
+    summary: "${_currentEmail()} invited $email as $role",
   );
   return true;
 }
@@ -463,7 +469,7 @@ Future<void> orgSetMemberRole(
     entityType: "Member",
     entityId: docId,
     entityName: email,
-    summary: "$_currentEmail changed $email's role",
+    summary: "${_currentEmail()} changed $email's role",
     changes: {"role": "$oldRole → $role"},
   );
 }
@@ -483,11 +489,21 @@ Future<void> orgRemoveMemberDoc(
     entityType: "Member",
     entityId: docId,
     entityName: email,
-    summary: "$_currentEmail removed $email from the organization",
+    summary: "${_currentEmail()} removed $email from the organization",
   );
 }
 
 /// ---------------------------------------------------------------- serializers
+
+/// Cashew stores DateTime(0) (year 0) as the "never modified" sentinel
+/// for seeded rows (see initializeDefaultDatabase.dart). Firestore
+/// Timestamps only accept years 0001-9999 and Timestamp.fromDate
+/// throws on the sentinel, so treat pre-2000 dates as missing.
+Timestamp? _tsOrNull(DateTime? d) =>
+    (d == null || d.year < 2000) ? null : Timestamp.fromDate(d);
+
+Timestamp _updatedAtTs(DateTime? modified, DateTime? created) =>
+    _tsOrNull(modified) ?? _tsOrNull(created) ?? Timestamp.now();
 
 Map<String, dynamic> _walletToMap(TransactionWallet w) {
   String actor = _currentEmail();
@@ -495,10 +511,8 @@ Map<String, dynamic> _walletToMap(TransactionWallet w) {
     "name": w.name,
     "colour": w.colour,
     "iconName": w.iconName,
-    "dateCreated": Timestamp.fromDate(w.dateCreated),
-    "dateTimeModified": w.dateTimeModified == null
-        ? null
-        : Timestamp.fromDate(w.dateTimeModified!),
+    "dateCreated": _tsOrNull(w.dateCreated) ?? Timestamp.now(),
+    "dateTimeModified": _tsOrNull(w.dateTimeModified),
     "order": w.order,
     "currency": w.currency,
     "currencyFormat": w.currencyFormat,
@@ -507,7 +521,7 @@ Map<String, dynamic> _walletToMap(TransactionWallet w) {
         .map((e) => e.index)
         .toList(),
     "_deleted": false,
-    "updatedAt": Timestamp.fromDate(w.dateTimeModified ?? w.dateCreated),
+    "updatedAt": _updatedAtTs(w.dateTimeModified, w.dateCreated),
     "lastEditedBy": actor,
     "lastEditedAt": Timestamp.now(),
   };
@@ -523,16 +537,14 @@ Map<String, dynamic> _categoryToMap(
     "colour": c.colour,
     "iconName": c.iconName,
     "emojiIconName": c.emojiIconName,
-    "dateCreated": Timestamp.fromDate(c.dateCreated),
-    "dateTimeModified": c.dateTimeModified == null
-        ? null
-        : Timestamp.fromDate(c.dateTimeModified!),
+    "dateCreated": _tsOrNull(c.dateCreated) ?? Timestamp.now(),
+    "dateTimeModified": _tsOrNull(c.dateTimeModified),
     "order": c.order,
     "income": c.income,
     "methodAdded": c.methodAdded?.index,
     "mainCategoryPk": remoteMainPk,
     "_deleted": false,
-    "updatedAt": Timestamp.fromDate(c.dateTimeModified ?? c.dateCreated),
+    "updatedAt": _updatedAtTs(c.dateTimeModified, c.dateCreated),
     "lastEditedBy": actor,
     "lastEditedAt": Timestamp.now(),
   };
@@ -550,8 +562,8 @@ Map<String, dynamic> _budgetToMap(
     "name": b.name,
     "amount": b.amount,
     "colour": b.colour,
-    "startDate": Timestamp.fromDate(b.startDate),
-    "endDate": Timestamp.fromDate(b.endDate),
+    "startDate": _tsOrNull(b.startDate) ?? Timestamp.now(),
+    "endDate": _tsOrNull(b.endDate) ?? Timestamp.now(),
     "walletFks": remoteWalletFks,
     "categoryFks": remoteCategoryFks,
     "categoryFksExclude": remoteCategoryFksExclude,
@@ -560,10 +572,8 @@ Map<String, dynamic> _budgetToMap(
     "addedTransactionsOnly": b.addedTransactionsOnly,
     "periodLength": b.periodLength,
     "reoccurrence": b.reoccurrence?.index,
-    "dateCreated": Timestamp.fromDate(b.dateCreated),
-    "dateTimeModified": b.dateTimeModified == null
-        ? null
-        : Timestamp.fromDate(b.dateTimeModified!),
+    "dateCreated": _tsOrNull(b.dateCreated) ?? Timestamp.now(),
+    "dateTimeModified": _tsOrNull(b.dateTimeModified),
     "pinned": b.pinned,
     "order": b.order,
     "walletFk": remoteWalletFk,
@@ -573,7 +583,7 @@ Map<String, dynamic> _budgetToMap(
     "memberTransactionFilters": b.memberTransactionFilters,
     "isAbsoluteSpendingLimit": b.isAbsoluteSpendingLimit,
     "_deleted": false,
-    "updatedAt": Timestamp.fromDate(b.dateTimeModified ?? b.dateCreated),
+    "updatedAt": _updatedAtTs(b.dateTimeModified, b.dateCreated),
     "lastEditedBy": actor,
     "lastEditedAt": Timestamp.now(),
   };
@@ -590,11 +600,9 @@ Map<String, dynamic> _objectiveToMap(
     "amount": o.amount,
     "order": o.order,
     "colour": o.colour,
-    "dateCreated": Timestamp.fromDate(o.dateCreated),
-    "endDate": o.endDate == null ? null : Timestamp.fromDate(o.endDate!),
-    "dateTimeModified": o.dateTimeModified == null
-        ? null
-        : Timestamp.fromDate(o.dateTimeModified!),
+    "dateCreated": _tsOrNull(o.dateCreated) ?? Timestamp.now(),
+    "endDate": _tsOrNull(o.endDate),
+    "dateTimeModified": _tsOrNull(o.dateTimeModified),
     "iconName": o.iconName,
     "emojiIconName": o.emojiIconName,
     "income": o.income,
@@ -602,7 +610,7 @@ Map<String, dynamic> _objectiveToMap(
     "archived": o.archived,
     "walletFk": remoteWalletFk,
     "_deleted": false,
-    "updatedAt": Timestamp.fromDate(o.dateTimeModified ?? o.dateCreated),
+    "updatedAt": _updatedAtTs(o.dateTimeModified, o.dateCreated),
     "lastEditedBy": actor,
     "lastEditedAt": Timestamp.now(),
   };
@@ -617,12 +625,10 @@ Map<String, dynamic> _limitToMap(
     "categoryFk": remoteCategoryFk,
     "budgetFk": l.budgetFk,
     "amount": l.amount,
-    "dateTimeModified": l.dateTimeModified == null
-        ? null
-        : Timestamp.fromDate(l.dateTimeModified!),
+    "dateTimeModified": _tsOrNull(l.dateTimeModified),
     "walletFk": l.walletFk,
     "_deleted": false,
-    "updatedAt": Timestamp.fromDate(l.dateTimeModified ?? DateTime.now()),
+    "updatedAt": _updatedAtTs(l.dateTimeModified, null),
     "lastEditedBy": actor,
     "lastEditedAt": Timestamp.now(),
   };
@@ -647,17 +653,13 @@ Map<String, dynamic> _transactionToMap(
     "walletFk": remoteWalletFk,
     "categoryName": categoryName,
     "walletName": walletName,
-    "dateCreated": Timestamp.fromDate(t.dateCreated),
-    "dateTimeModified": t.dateTimeModified == null
-        ? null
-        : Timestamp.fromDate(t.dateTimeModified!),
-    "originalDateDue": t.originalDateDue == null
-        ? null
-        : Timestamp.fromDate(t.originalDateDue!),
+    "dateCreated": _tsOrNull(t.dateCreated) ?? Timestamp.now(),
+    "dateTimeModified": _tsOrNull(t.dateTimeModified),
+    "originalDateDue": _tsOrNull(t.originalDateDue),
     "income": t.income,
     "periodLength": t.periodLength,
     "reoccurrence": t.reoccurrence?.index,
-    "endDate": t.endDate == null ? null : Timestamp.fromDate(t.endDate!),
+    "endDate": _tsOrNull(t.endDate),
     "upcomingTransactionNotification": t.upcomingTransactionNotification,
     "type": t.type?.index,
     "paid": t.paid,
@@ -670,7 +672,7 @@ Map<String, dynamic> _transactionToMap(
     "objectiveLoanFk": t.objectiveLoanFk,
     "budgetFksExclude": t.budgetFksExclude,
     "_deleted": false,
-    "updatedAt": Timestamp.fromDate(t.dateTimeModified ?? t.dateCreated),
+    "updatedAt": _updatedAtTs(t.dateTimeModified, t.dateCreated),
     "lastEditedBy": actor,
     "lastEditedAt": Timestamp.now(),
   };
@@ -1757,7 +1759,7 @@ Future<bool> syncOrgData() async {
     // place, scroll preserved) when the pull actually applied changes.
     await _setSetting(
       "orgLastSyncAt",
-      DateTime.now().toIsoString(),
+      DateTime.now().toIso8601String(),
       pages: appliedChanges > 0 ? [1] : [],
     );
     return true;

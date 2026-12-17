@@ -41,6 +41,10 @@ jobs:
         working-directory: budget
         run: flutter build apk --release
 
+      - name: Show APK signing fingerprints
+        run: |
+          keytool -printcert -jarfile budget/build/app/outputs/flutter-apk/app-release.apk || true
+
       - name: Build web release
         working-directory: budget
         run: flutter build web --release --no-tree-shake-icons

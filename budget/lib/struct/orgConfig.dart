@@ -26,9 +26,9 @@ class OrgConfig {
   static const String orgId = "board-org";
 
   /// Display name shown in the organization pages.
-  static const String orgName = "Board Organization";
+  static const String orgName = "Humanity Foundation";
 
   /// Gmail of the organization admin (bootstrap). Empty = first user
   /// to join an empty organization becomes admin.
-  static const String adminEmail = "";
+  static const String adminEmail = "humanityfoundation25@gmail.com";
 }

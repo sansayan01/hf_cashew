@@ -41,7 +41,7 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId "com.budget.tracker_app"
+        applicationId "org.hfngo.cashew"
         minSdkVersion 23
         targetSdkVersion 34
         versionCode flutterVersionCode.toInteger()
@@ -74,7 +74,12 @@ android {
     }
     buildTypes {
         release {
-            signingConfig signingConfigs.release
+            // Fall back to the debug signing config when no
+            // key.properties is present (e.g. CI test builds), so
+            // `flutter build apk --release` still produces an
+            // installable APK. Production releases must provide
+            // key.properties with the real release keystore.
+            signingConfig keystorePropertiesFile.exists() ? signingConfigs.release : signingConfigs.debug
         }
     }
 }
