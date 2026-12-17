@@ -1,0 +1,176 @@
+rules_version = '2';
+
+// Cashew organization workspace security rules (see ORG_SETUP.md).
+//
+// Model: ONE organization document organizations/{orgId} with
+// subcollections members, invitations, wallets, categories, budgets,
+// objectives, categoryBudgetLimits, transactions, activity_logs.
+//
+// Roles (stored on members/{uid}.role):
+//   admin  - everything, incl. deletes and member management
+//   editor - create/edit entries, cannot delete, cannot manage config
+//   viewer - read-only (board members)
+//
+// Before first use, create the organization document in the Firestore
+// console: organizations/board-org with a string field
+//   adminEmail = "admin-gmail@example.com"
+// Only that email may create the first admin member (and only that
+// email matches OrgConfig.adminEmail in the app). Invited members claim
+// their invitation by signing in with the invited Gmail; the rules
+// verify an invitation document exists for that exact email and that
+// the claimed role matches the invitation role.
+//
+// Deploy:  cd budget && firebase deploy --only firestore:rules
+// (use YOUR OWN Firebase project - never the upstream Cashew project)
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function orgPath(orgId) {
+      return /databases/$(database)/documents/organizations/$(orgId);
+    }
+
+    function memberPath(orgId) {
+      return /databases/$(database)/documents/organizations/$(orgId)/members/$(request.auth.uid);
+    }
+
+    function isMember(orgId) {
+      return signedIn()
+        && exists(memberPath(orgId))
+        && get(memberPath(orgId)).data.get("status", "active") == "active";
+    }
+
+    function memberRole(orgId) {
+      return get(memberPath(orgId)).data.get("role", "none");
+    }
+
+    function isAdmin(orgId) {
+      return isMember(orgId) && memberRole(orgId) == "admin";
+    }
+
+    function isEditorOrAdmin(orgId) {
+      return isMember(orgId) && memberRole(orgId) in ["admin", "editor"];
+    }
+
+    function configuredAdminEmail(orgId) {
+      return exists(orgPath(orgId))
+        ? get(orgPath(orgId)).data.get("adminEmail", "")
+        : "";
+    }
+
+    function invitePath(orgId) {
+      return /databases/$(database)/documents/organizations/$(orgId)/invitations/$(request.auth.token.email);
+    }
+
+    match /organizations/{orgId} {
+      // Org document itself: readable by signed-in users so the app can
+      // read adminEmail during bootstrap. Create: any signed-in user
+      // (first-run setup). Update/delete: admin only.
+      allow read: if signedIn();
+      allow create: if signedIn();
+      allow update, delete: if isAdmin(orgId);
+
+      match /members/{uid} {
+        allow read: if signedIn();
+
+        // Create your own member record only when:
+        //  - you are the configured admin (org doc adminEmail), becoming
+        //    the first admin, role must be "admin", or
+        //  - an admin invited your exact Gmail and the role you claim
+        //    matches the invitation role.
+        allow create: if signedIn()
+          && request.auth.uid == uid
+          && (
+            (
+              configuredAdminEmail(orgId) == request.auth.token.email
+              && request.resource.data.get("role", "") == "admin"
+            )
+            || (
+              exists(invitePath(orgId))
+              && request.resource.data.get("role", "") == get(invitePath(orgId)).data.get("role", "")
+            )
+          );
+
+        // Members can refresh their own email/name/lastSignedInAt only;
+        // role and status changes are admin-only.
+        allow update: if isAdmin(orgId)
+          || (
+            signedIn()
+            && request.auth.uid == uid
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(["email", "name", "lastSignedInAt"])
+          );
+
+        allow delete: if isAdmin(orgId) && request.auth.uid != uid;
+      }
+
+      match /invitations/{inviteId} {
+        allow read: if isAdmin(orgId)
+          || (signedIn() && resource.data.get("email", "") == request.auth.token.email);
+        allow create, update, delete: if isAdmin(orgId);
+      }
+
+      // Accounts (wallets). Editors may create one only as a side effect
+      // of syncing a transaction (orgSync on-demand wallet push);
+      // update/delete are admin-only.
+      match /wallets/{id} {
+        allow read: if isMember(orgId);
+        allow create: if isEditorOrAdmin(orgId);
+        allow update, delete: if isAdmin(orgId);
+      }
+
+      // Categories: same shape as wallets.
+      match /categories/{id} {
+        allow read: if isMember(orgId);
+        allow create: if isEditorOrAdmin(orgId);
+        allow update, delete: if isAdmin(orgId);
+      }
+
+      // Budgets, goals, budget category limits: admin-managed config.
+      match /budgets/{id} {
+        allow read: if isMember(orgId);
+        allow create, update, delete: if isAdmin(orgId);
+      }
+
+      match /objectives/{id} {
+        allow read: if isMember(orgId);
+        allow create, update, delete: if isAdmin(orgId);
+      }
+
+      match /categoryBudgetLimits/{id} {
+        allow read: if isMember(orgId);
+        allow create, update, delete: if isAdmin(orgId);
+      }
+
+      // Transactions (income/expense entries): editors/admins create and
+      // edit; soft-delete (setting _deleted=true) and hard delete are
+      // admin-only.
+      match /transactions/{id} {
+        allow read: if isMember(orgId);
+        allow create: if isEditorOrAdmin(orgId);
+        allow update: if isAdmin(orgId)
+          || (
+            isEditorOrAdmin(orgId)
+            && !(
+              request.resource.data.get("_deleted", false) == true
+              && resource.data.get("_deleted", false) != true
+            )
+          );
+        allow delete: if isAdmin(orgId);
+      }
+
+      // Immutable audit log: members can append entries attributed to
+      // themselves; nobody can edit or delete entries.
+      match /activity_logs/{id} {
+        allow read: if isMember(orgId);
+        allow create: if isMember(orgId)
+          && request.resource.data.get("actorUid", "") == request.auth.uid;
+        allow update, delete: if false;
+      }
+    }
+  }
+}

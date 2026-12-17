@@ -1,0 +1,58 @@
+# Build the organization-customized Cashew APK and web bundle.
+# Manual trigger: Actions -> "Build organization APK" -> Run workflow.
+#
+# PREREQUISITE: replace the Firebase config files in the repo with YOUR
+# OWN Firebase project's config (see ORG_SETUP.md):
+#   budget/android/app/google-services.json
+#   budget/lib/firebase_options.dart
+# Client Firebase configs are not secret; access control is enforced by
+# budget/firestore.rules, which you deploy once with:
+#   cd budget && firebase deploy --only firestore:rules
+
+name: Build organization APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.24.5"
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        working-directory: budget
+        run: flutter pub get
+
+      - name: Build release APK
+        working-directory: budget
+        run: flutter build apk --release
+
+      - name: Build web release
+        working-directory: budget
+        run: flutter build web --release --no-tree-shake-icons
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cashew-org-apk
+          path: budget/build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Upload web artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cashew-org-web
+          path: budget/build/web
