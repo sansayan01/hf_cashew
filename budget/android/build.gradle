@@ -2,7 +2,9 @@ buildscript {
     ext.kotlin_version = '1.9.0'
     repositories {
         google()
-        jcenter()
+        // Google mirror of Maven Central (jcenter is dead and Maven
+        // Central proper rate-limits CI runners with HTTP 429).
+        maven { url 'https://maven-central.storage-download.googleapis.com/maven2' }
         mavenCentral()
     }
 
@@ -16,7 +18,9 @@ buildscript {
 allprojects {
     repositories {
         google()
-        jcenter()
+        // Google mirror of Maven Central (jcenter is dead and Maven
+        // Central proper rate-limits CI runners with HTTP 429).
+        maven { url 'https://maven-central.storage-download.googleapis.com/maven2' }
         mavenCentral()
     }
 }
